@@ -1,0 +1,10 @@
+venv/
+__pycache__/
+*.pyc
+doc_index/
+ragbot.db
+.env
+my_docs/
+*.egg-info/
+monthly_reports/
+.DS_Store

@@ -1,0 +1,2477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Docs Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root, [data-theme="dark"] {
+    --bg:       #0f1117;
+    --surface:  #181c25;
+    --border:   #262c3a;
+    --accent:   #4f8ef7;
+    --accent2:  #7dd3fc;
+    --text:     #e2e8f0;
+    --muted:    #64748b;
+    --user-bg:  #1e2a3a;
+    --bot-bg:   #181c25;
+    --source-bg:#12161f;
+    --mono:     'IBM Plex Mono', monospace;
+    --sans:     'IBM Plex Sans', sans-serif;
+  }
+
+  [data-theme="light"] {
+    --bg:       #f4f5f7;
+    --surface:  #ffffff;
+    --border:   #d1d5db;
+    --accent:   #2563eb;
+    --accent2:  #0284c7;
+    --text:     #1e293b;
+    --muted:    #6b7280;
+    --user-bg:  #e0e7ff;
+    --bot-bg:   #ffffff;
+    --source-bg:#f0f4f8;
+  }
+  [data-theme="light"] .avatar.bot { background: #dbeafe; border-color: #93c5fd; }
+  [data-theme="light"] .avatar.user { background: #e0e7ff; border-color: #c7d2fe; }
+  [data-theme="light"] .web-badge { background: #ede9fe; border-color: #c4b5fd; color: #7c3aed; }
+  [data-theme="light"] .auth-overlay { background: var(--bg); }
+  [data-theme="light"] .model-select { background-color: var(--surface); }
+  [data-theme="light"] .model-select option { background: var(--surface); color: var(--text); }
+
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); }
+
+  /* ===== Auth overlay ===== */
+  .auth-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: var(--bg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .auth-overlay.hidden { display: none; }
+
+  .auth-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 36px 32px 28px;
+    width: 360px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .auth-card .logo {
+    text-align: center;
+  }
+  .auth-card .logo-tag {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--accent);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .auth-card .logo-title {
+    font-size: 20px;
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  .auth-tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+  }
+  .auth-tab {
+    flex: 1;
+    background: none;
+    border: none;
+    padding: 10px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: all 0.15s;
+  }
+  .auth-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .auth-input {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    outline: none;
+    width: 100%;
+    transition: border-color 0.15s;
+  }
+  .auth-input:focus { border-color: var(--accent); }
+  .auth-input::placeholder { color: var(--muted); }
+
+  .auth-submit {
+    background: var(--accent);
+    border: none;
+    color: #fff;
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 11px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  .auth-submit:hover { opacity: 0.9; }
+  .auth-submit:disabled { opacity: 0.4; cursor: default; }
+
+  .auth-error {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: #f87171;
+    text-align: center;
+    min-height: 18px;
+  }
+
+  .auth-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* ===== Layout ===== */
+  .shell {
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    grid-template-rows: 100vh;
+    height: 100vh;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 20px 14px;
+    gap: 16px;
+    overflow: hidden;
+  }
+
+  .sidebar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 6px;
+  }
+  .logo { display: flex; flex-direction: column; gap: 2px; }
+  .logo-tag {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--accent);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .logo-title {
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--text);
+    line-height: 1.2;
+  }
+
+  .new-chat-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 6px;
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s;
+    flex-shrink: 0;
+  }
+  .new-chat-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .status-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .status-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+  }
+  .status-label { color: var(--muted); font-family: var(--mono); }
+  .status-value { color: var(--text); font-weight: 500; font-family: var(--mono); }
+  .dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--muted);
+    display: inline-block;
+    margin-right: 6px;
+  }
+  .dot.online { background: #34d399; box-shadow: 0 0 6px #34d39966; }
+
+  /* Conversation list */
+  .conv-section-title {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    text-transform: uppercase;
+    padding: 0 6px;
+  }
+  .conv-list {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .conv-list::-webkit-scrollbar { width: 3px; }
+  .conv-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .conv-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.1s;
+    position: relative;
+  }
+  .conv-item:hover { background: var(--bg); }
+  .conv-item.active { background: var(--bg); border: 1px solid var(--border); }
+  .conv-title {
+    flex: 1;
+    font-size: 12px;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .conv-time {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .conv-delete {
+    display: none;
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-size: 14px;
+    cursor: pointer;
+    padding: 0 2px;
+    flex-shrink: 0;
+  }
+  .conv-item:hover .conv-delete { display: block; }
+  .conv-item:hover .conv-time { display: none; }
+  .conv-delete:hover { color: #f87171; }
+
+  /* Toggle switch */
+  .toggle-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 6px;
+  }
+  .toggle-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .toggle {
+    position: relative;
+    width: 36px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-track {
+    position: absolute;
+    inset: 0;
+    background: var(--border);
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .toggle-track::after {
+    content: '';
+    position: absolute;
+    width: 14px; height: 14px;
+    left: 3px; top: 3px;
+    background: var(--muted);
+    border-radius: 50%;
+    transition: transform 0.2s, background 0.2s;
+  }
+  .toggle input:checked + .toggle-track { background: var(--accent); }
+  .toggle input:checked + .toggle-track::after {
+    transform: translateX(16px);
+    background: #fff;
+  }
+
+  /* User footer */
+  .sidebar-footer {
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .user-info {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: color 0.15s;
+  }
+  .user-info:hover { color: var(--accent); }
+  .logout-btn {
+    background: none;
+    border: none;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    cursor: pointer;
+    transition: color 0.15s;
+  }
+  .logout-btn:hover { color: #f87171; }
+
+  /* ===== Main chat area ===== */
+  .main {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .topbar {
+    border-bottom: 1px solid var(--border);
+    padding: 14px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .topbar-title {
+    font-size: 13px;
+    color: var(--muted);
+    font-family: var(--mono);
+  }
+  .model-select {
+    font-family: var(--mono);
+    font-size: 11px;
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--accent);
+    padding: 5px 26px 5px 10px;
+    border-radius: 20px;
+    cursor: pointer;
+    outline: none;
+    appearance: none;
+    -webkit-appearance: none;
+    transition: border-color 0.15s;
+    position: relative;
+  }
+  .model-select:hover, .model-select:focus { border-color: var(--accent); }
+  .model-select option { background: var(--bg); color: var(--text); }
+
+  /* Dropdown arrow via wrapper */
+  .select-wrap {
+    position: relative;
+    display: inline-block;
+  }
+  .select-wrap::after {
+    content: '';
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 0;
+    height: 0;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-top: 5px solid var(--accent);
+    pointer-events: none;
+  }
+
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Messages */
+  .messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 32px 0;
+    scroll-behavior: smooth;
+  }
+  .messages::-webkit-scrollbar { width: 4px; }
+  .messages::-webkit-scrollbar-track { background: transparent; }
+  .messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .message-row {
+    display: flex;
+    flex-direction: column;
+    padding: 8px 28px;
+    max-width: 860px;
+    margin: 0 auto;
+    width: 100%;
+    animation: fadeUp 0.2s ease;
+  }
+  .message-row.user {
+    align-items: flex-end;
+  }
+  .message-row.bot {
+    align-items: flex-start;
+  }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .bubble {
+    font-size: 14px;
+    line-height: 1.75;
+    color: var(--text);
+    max-width: 85%;
+  }
+  .message-row.user .bubble {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px 16px 4px 16px;
+    padding: 10px 16px;
+  }
+  .message-row.bot .bubble {
+    padding: 4px 0;
+  }
+  .bubble p + p { margin-top: 0.75em; }
+  .bubble code {
+    font-family: var(--mono);
+    font-size: 12px;
+    background: var(--source-bg);
+    border: 1px solid var(--border);
+    padding: 2px 6px;
+    border-radius: 4px;
+    color: var(--accent2);
+  }
+  .bubble pre {
+    background: var(--source-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin: 10px 0;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  .bubble pre code { background: none; border: none; padding: 0; color: var(--text); }
+  .bubble ul, .bubble ol { margin: 0.5em 0; padding-left: 1.5em; }
+  .bubble li { margin: 0.25em 0; }
+  .bubble blockquote {
+    border-left: 3px solid var(--accent);
+    margin: 0.5em 0;
+    padding: 0.25em 1em;
+    color: var(--muted);
+  }
+  .bubble table { border-collapse: collapse; margin: 0.75em 0; font-size: 13px; }
+  .bubble th, .bubble td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
+  .bubble th { background: var(--surface); }
+  .bubble h1, .bubble h2, .bubble h3, .bubble h4 { margin: 0.75em 0 0.25em; font-weight: 500; }
+  .bubble h1 { font-size: 1.3em; }
+  .bubble h2 { font-size: 1.15em; }
+  .bubble h3 { font-size: 1.05em; }
+  .bubble a { color: var(--accent2); text-decoration: none; }
+  .bubble a:hover { text-decoration: underline; }
+  .bubble hr { border: none; border-top: 1px solid var(--border); margin: 1em 0; }
+
+  /* Source citations */
+  .sources {
+    margin-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .sources-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .source-item {
+    background: var(--source-bg);
+    border: 1px solid var(--border);
+    border-left: 2px solid var(--accent);
+    border-radius: 6px;
+    padding: 10px 14px;
+    font-size: 12px;
+    font-family: var(--mono);
+    color: var(--muted);
+    line-height: 1.5;
+    cursor: pointer;
+    transition: border-color 0.15s;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .source-item:hover { border-color: var(--accent2); color: var(--text); white-space: normal; }
+
+  /* Feedback / correction UI */
+  .msg-actions { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
+  .correct-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s;
+  }
+  .correct-btn:hover { border-color: #f59e0b; color: #f59e0b; }
+  .feedback-form {
+    margin-top: 10px;
+    background: var(--source-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    animation: fadeUp 0.15s ease;
+  }
+  .feedback-form label {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .feedback-form textarea {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 13px;
+    padding: 8px 10px;
+    resize: vertical;
+    min-height: 60px;
+    max-height: 160px;
+    outline: none;
+  }
+  .feedback-form textarea:focus { border-color: var(--accent); }
+  .feedback-btns { display: flex; gap: 8px; justify-content: flex-end; }
+  .feedback-btns button {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 5px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    transition: all 0.15s;
+  }
+  .fb-cancel { background: transparent; color: var(--muted); }
+  .fb-cancel:hover { color: var(--text); }
+  .fb-submit { background: #f59e0b; color: #000; border-color: #f59e0b; font-weight: 500; }
+  .fb-submit:hover { background: #fbbf24; }
+  .fb-success { font-family: var(--mono); font-size: 11px; color: #34d399; }
+
+  /* Web search indicator */
+  .web-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: #a78bfa;
+    background: #1e1535;
+    border: 1px solid #3b2d6b;
+    border-radius: 12px;
+    padding: 3px 8px;
+    margin-bottom: 8px;
+  }
+  .web-results {
+    margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .web-results-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    color: #a78bfa;
+    text-transform: uppercase;
+  }
+  .web-result-item {
+    background: var(--source-bg);
+    border: 1px solid var(--border);
+    border-left: 2px solid #a78bfa;
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: 12px;
+    font-family: var(--mono);
+  }
+  .web-result-item a {
+    color: #a78bfa;
+    text-decoration: none;
+  }
+  .web-result-item a:hover { text-decoration: underline; }
+
+  /* Empty state */
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    gap: 16px;
+    color: var(--muted);
+    text-align: center;
+    padding: 40px;
+  }
+  .empty-icon {
+    width: 48px; height: 48px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    background: var(--surface);
+  }
+  .empty-title { font-size: 16px; font-weight: 500; color: var(--text); }
+  .empty-sub { font-size: 13px; line-height: 1.6; max-width: 320px; }
+
+  .suggestions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    margin-top: 8px;
+  }
+  .suggestion {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 12px;
+    padding: 8px 14px;
+    border-radius: 20px;
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s;
+    font-family: var(--mono);
+  }
+  .suggestion:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Thinking indicator */
+  .thinking { display: flex; gap: 5px; align-items: center; padding-top: 6px; }
+  .thinking span {
+    width: 6px; height: 6px;
+    background: var(--accent);
+    border-radius: 50%;
+    animation: bounce 1.2s ease infinite;
+    opacity: 0.4;
+  }
+  .thinking span:nth-child(2) { animation-delay: 0.2s; }
+  .thinking span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes bounce {
+    0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+    40% { transform: translateY(-5px); opacity: 1; }
+  }
+
+  /* Input area */
+  .input-area {
+    border-top: 1px solid var(--border);
+    padding: 20px 28px;
+    flex-shrink: 0;
+  }
+  .input-wrap {
+    max-width: 860px;
+    margin: 0 auto;
+    display: flex;
+    gap: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    transition: border-color 0.15s;
+  }
+  .input-wrap:focus-within { border-color: var(--accent); }
+
+  textarea {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.5;
+    resize: none;
+    min-height: 22px;
+    max-height: 160px;
+  }
+  textarea::placeholder { color: var(--muted); }
+
+  .send-btn {
+    background: var(--accent);
+    border: none;
+    color: #fff;
+    width: 34px;
+    height: 34px;
+    border-radius: 7px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    align-self: flex-end;
+    transition: opacity 0.15s;
+  }
+  .send-btn:disabled { opacity: 0.3; cursor: default; }
+  .send-btn svg { width: 16px; height: 16px; }
+  .send-btn.stop { background: #f87171; }
+  .send-btn.stop:disabled { opacity: 1; }
+
+  /* Streaming cursor */
+  .stream-cursor {
+    display: inline-block;
+    width: 2px;
+    height: 1em;
+    background: var(--accent);
+    margin-left: 2px;
+    vertical-align: text-bottom;
+    animation: blink 0.8s step-end infinite;
+  }
+  @keyframes blink {
+    50% { opacity: 0; }
+  }
+
+  .input-hint {
+    font-size: 11px;
+    color: var(--muted);
+    text-align: center;
+    margin-top: 10px;
+    font-family: var(--mono);
+  }
+
+  /* ===== Page overlay (Profile / Settings) ===== */
+  .page-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    background: rgba(0,0,0,0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: fadeIn 0.15s ease;
+  }
+  .page-overlay.hidden { display: none; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  .page-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 28px 28px 20px;
+    width: 420px;
+    max-height: 80vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    animation: fadeUp 0.2s ease;
+  }
+  .page-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .page-card-title {
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--text);
+  }
+  .page-close {
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-size: 20px;
+    cursor: pointer;
+    padding: 0 4px;
+    transition: color 0.15s;
+  }
+  .page-close:hover { color: var(--text); }
+
+  .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .form-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  .form-input {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    outline: none;
+    width: 100%;
+    transition: border-color 0.15s;
+  }
+  .form-input:focus { border-color: var(--accent); }
+  .form-input:disabled { opacity: 0.5; }
+  .form-select {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    outline: none;
+    width: 100%;
+    cursor: pointer;
+  }
+  .form-select:focus { border-color: var(--accent); }
+  .form-select option { background: var(--bg); color: var(--text); }
+
+  .form-divider {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 4px 0;
+  }
+  .form-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+  }
+  .btn-primary {
+    background: var(--accent);
+    border: none;
+    color: #fff;
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 8px 16px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  .btn-primary:hover { opacity: 0.9; }
+  .btn-primary:disabled { opacity: 0.4; cursor: default; }
+  .btn-secondary {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 8px 16px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-danger {
+    background: transparent;
+    border: 1px solid #f87171;
+    color: #f87171;
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 8px 16px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn-danger:hover { background: #f87171; color: #fff; }
+
+  .form-msg {
+    font-family: var(--mono);
+    font-size: 11px;
+    min-height: 16px;
+  }
+  .form-msg.success { color: #34d399; }
+  .form-msg.error { color: #f87171; }
+
+  /* Theme toggle icon button */
+  .theme-btn {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 6px;
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s;
+    flex-shrink: 0;
+  }
+  .theme-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .theme-btn svg { width: 16px; height: 16px; }
+
+  /* Settings toggle row (inside settings page) */
+  .settings-toggle-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 0;
+  }
+  .settings-toggle-label {
+    font-size: 13px;
+    color: var(--text);
+  }
+  .settings-toggle-desc {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  /* ===== Settings full page ===== */
+  .settings-page {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    animation: fadeIn 0.15s ease;
+  }
+  .settings-page.hidden { display: none; }
+
+  .settings-page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 28px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    flex-shrink: 0;
+  }
+  .settings-page-title {
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--text);
+  }
+  .settings-back-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 6px;
+    transition: color 0.15s, background 0.15s;
+  }
+  .settings-back-btn:hover { color: var(--accent); background: var(--surface); }
+  .settings-back-btn svg { flex-shrink: 0; }
+
+  .settings-page-body {
+    flex: 1;
+    overflow-y: auto;
+    max-width: 720px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 24px 28px 40px;
+  }
+
+  .settings-tabs {
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 24px;
+  }
+  .settings-tab {
+    background: none;
+    border: none;
+    padding: 10px 18px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: color 0.15s, border-color 0.15s;
+  }
+  .settings-tab:hover { color: var(--text); }
+  .settings-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .settings-content { }
+
+  .settings-panel.hidden { display: none; }
+
+  .settings-section {
+    margin-bottom: 28px;
+  }
+  .settings-section-title {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text);
+    margin-bottom: 6px;
+  }
+  .settings-section-desc {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 12px;
+    line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+
+<!-- Auth overlay -->
+<div class="auth-overlay" id="auth-overlay">
+  <div class="auth-card">
+    <div class="logo">
+      <span class="logo-tag">RCS</span>
+      <span class="logo-title">Docs Assistant</span>
+    </div>
+    <div class="auth-tabs">
+      <button class="auth-tab active" id="tab-login" onclick="switchAuthTab('login')">Login</button>
+      <button class="auth-tab" id="tab-register" onclick="switchAuthTab('register')">Register</button>
+    </div>
+    <div class="auth-fields">
+      <input class="auth-input" id="auth-username" type="text" placeholder="Username" autocomplete="username">
+      <input class="auth-input" id="auth-password" type="password" placeholder="Password" autocomplete="current-password">
+    </div>
+    <div class="auth-error" id="auth-error"></div>
+    <button class="auth-submit" id="auth-submit" onclick="submitAuth()">Login</button>
+  </div>
+</div>
+
+<!-- Profile overlay -->
+<div class="page-overlay hidden" id="profile-overlay" onclick="if(event.target===this)closeProfile()">
+  <div class="page-card">
+    <div class="page-card-header">
+      <span class="page-card-title">Profile</span>
+      <button class="page-close" onclick="closeProfile()">&times;</button>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Display Name</label>
+      <input class="form-input" id="profile-display-name" type="text" placeholder="Your display name">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Username</label>
+      <input class="form-input" id="profile-username" type="text" placeholder="Username">
+    </div>
+    <div class="form-msg" id="profile-msg"></div>
+    <div class="form-actions">
+      <button class="btn-secondary" onclick="closeProfile()">Cancel</button>
+      <button class="btn-primary" id="profile-save-btn" onclick="saveProfile()">Save</button>
+    </div>
+
+    <hr class="form-divider">
+
+    <div class="page-card-header">
+      <span class="page-card-title" style="font-size:14px;">Change Password</span>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Current Password</label>
+      <input class="form-input" id="pw-current" type="password">
+    </div>
+    <div class="form-group">
+      <label class="form-label">New Password</label>
+      <input class="form-input" id="pw-new" type="password">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Confirm New Password</label>
+      <input class="form-input" id="pw-confirm" type="password">
+    </div>
+    <div class="form-msg" id="pw-msg"></div>
+    <div class="form-actions">
+      <button class="btn-danger" id="pw-change-btn" onclick="changePassword()">Change Password</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings overlay -->
+<!-- Settings full page -->
+<div class="settings-page hidden" id="settings-page">
+  <div class="settings-page-header">
+    <button class="settings-back-btn" onclick="closeSettings()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+      Back
+    </button>
+    <span class="settings-page-title">Settings</span>
+    <button class="btn-primary" onclick="saveSettings()" style="padding:6px 16px;">Save</button>
+  </div>
+
+  <div class="settings-page-body">
+    <!-- Tab navigation -->
+    <div class="settings-tabs">
+      <button class="settings-tab active" onclick="switchSettingsTab('general', this)">General</button>
+      <button class="settings-tab" onclick="switchSettingsTab('sources', this)">Data Sources</button>
+      <button class="settings-tab" id="admin-tab" style="display:none;" onclick="switchSettingsTab('admin', this)">Admin</button>
+    </div>
+
+    <div class="settings-content">
+      <!-- General tab -->
+      <div class="settings-panel" id="panel-general">
+        <div class="settings-section">
+          <h3 class="settings-section-title">Model</h3>
+          <div class="form-group">
+            <label class="form-label">Default Model</label>
+            <select class="form-select" id="settings-default-model">
+              <option value="">Use server default</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h3 class="settings-section-title">Chat Behaviour</h3>
+          <div class="settings-toggle-row">
+            <div>
+              <div class="settings-toggle-label">Show excerpts</div>
+              <div class="settings-toggle-desc">Display retrieved doc chunks below responses</div>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="settings-show-excerpts">
+              <span class="toggle-track"></span>
+            </label>
+          </div>
+          <div class="settings-toggle-row">
+            <div>
+              <div class="settings-toggle-label">Web search fallback</div>
+              <div class="settings-toggle-desc">Search the web when docs don't have the answer</div>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="settings-web-search">
+              <span class="toggle-track"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-msg" id="settings-msg"></div>
+      </div>
+
+      <!-- Data Sources tab -->
+      <div class="settings-panel hidden" id="panel-sources">
+        <div class="settings-section">
+          <h3 class="settings-section-title">Active Data Sources</h3>
+          <p class="settings-section-desc">Choose which knowledge bases to search. Only sources assigned to you are shown.</p>
+          <div id="source-toggles-container" style="display:flex;flex-direction:column;gap:6px;">
+            <span style="font-size:12px;color:var(--muted);">Loading...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Admin tab -->
+      <div class="settings-panel hidden" id="panel-admin">
+        <div class="settings-section">
+          <h3 class="settings-section-title">Indexing</h3>
+          <div class="form-group">
+            <label class="form-label">Source to index</label>
+            <select class="form-select" id="index-source-select"></select>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;margin-top:8px;">
+            <button class="btn-primary" id="index-start-btn" onclick="startIndexing()">Re-index Source</button>
+            <span class="form-msg" id="index-msg" style="flex:1;"></span>
+          </div>
+          <div id="index-progress" style="display:none;">
+            <div style="display:flex;align-items:center;gap:8px;margin-top:8px;">
+              <div class="thinking"><span></span><span></span><span></span></div>
+              <span style="font-family:var(--mono);font-size:11px;color:var(--muted);" id="index-progress-text">Starting...</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h3 class="settings-section-title">Manage Sources</h3>
+          <div id="admin-sources-list" style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px;"></div>
+          <details>
+            <summary style="font-family:var(--mono);font-size:11px;color:var(--accent);cursor:pointer;">+ Add new source</summary>
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
+              <input class="auth-input" id="new-source-name" placeholder="source_name (no spaces)" style="font-size:12px;padding:8px;">
+              <input class="auth-input" id="new-source-label" placeholder="Display label" style="font-size:12px;padding:8px;">
+              <input class="auth-input" id="new-source-folder" placeholder="Docs folder path (e.g. ./my_docs)" style="font-size:12px;padding:8px;">
+              <button class="btn-primary" onclick="adminCreateSource()" style="align-self:flex-start;">Create Source</button>
+              <span class="form-msg" id="admin-source-msg"></span>
+            </div>
+          </details>
+        </div>
+
+        <div class="settings-section">
+          <h3 class="settings-section-title">User Permissions</h3>
+          <div id="admin-users-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- App shell -->
+<div class="shell">
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="logo">
+        <span class="logo-tag">RCS</span>
+        <span class="logo-title">Docs Assistant</span>
+      </div>
+      <button class="new-chat-btn" onclick="newChat()" title="New conversation">+</button>
+    </div>
+
+    <div class="status-card">
+      <div class="status-row">
+        <span class="status-label">status</span>
+        <span class="status-value" id="status-dot"><span class="dot"></span>checking...</span>
+      </div>
+      <div class="status-row">
+        <span class="status-label">chunks</span>
+        <span class="status-value" id="chunk-count">--</span>
+      </div>
+      <div class="status-row">
+        <span class="status-label">model</span>
+        <span class="status-value" id="model-name">--</span>
+      </div>
+      <div class="status-row">
+        <span class="status-label">corrections</span>
+        <span class="status-value" id="correction-count">--</span>
+      </div>
+      <div id="active-sources-list" style="border-top:1px solid var(--border);margin-top:6px;padding-top:6px;display:none;"></div>
+    </div>
+
+    <span class="conv-section-title">Conversations</span>
+    <div class="conv-list" id="conv-list"></div>
+
+    <div class="sidebar-footer">
+      <span class="user-info" id="user-info" onclick="openProfile()" style="cursor:pointer;" title="Edit profile"></span>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button class="theme-btn" onclick="openSettings()" title="Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
+        <button class="logout-btn" onclick="logout()">logout</button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <span class="topbar-title">cloud documentation Q&amp;A</span>
+      <div class="topbar-right">
+        <div class="select-wrap">
+          <select class="model-select" id="topbar-model" onchange="switchModel(this.value)">
+            <option value="">loading...</option>
+          </select>
+        </div>
+        <button class="theme-btn" id="theme-btn" onclick="toggleTheme()" title="Toggle theme">
+          <svg id="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+            <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+          </svg>
+          <svg id="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="messages" id="messages">
+      <div class="empty-state" id="empty-state">
+        <div class="empty-icon">&#x2318;</div>
+        <div class="empty-title">Ask anything about the docs</div>
+        <div class="empty-sub">I'll search your indexed documentation and answer based on what I find.</div>
+        <div class="suggestions">
+          <span class="suggestion" onclick="sendSuggestion(this)">How do I request more storage?</span>
+          <span class="suggestion" onclick="sendSuggestion(this)">What VM flavours are available?</span>
+          <span class="suggestion" onclick="sendSuggestion(this)">How do I connect via SSH?</span>
+          <span class="suggestion" onclick="sendSuggestion(this)">How do I reset my password?</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="input-area">
+      <div class="input-wrap">
+        <textarea
+          id="input"
+          placeholder="Ask a question about the documentation..."
+          rows="1"
+          onkeydown="handleKey(event)"
+          oninput="autoResize(this)"
+        ></textarea>
+        <button class="send-btn" id="send-btn" onclick="handleSendBtn()" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>
+          </svg>
+        </button>
+      </div>
+      <div class="input-hint">Enter to send &nbsp;·&nbsp; Shift+Enter for new line &nbsp;·&nbsp; Esc to stop</div>
+    </div>
+  </main>
+</div>
+
+<script>
+const API = '';
+let thinking = false;
+let selectedModel = '';
+let activeConversationId = null;
+let lastQuestion = '';
+let abortController = null;
+
+const SEND_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>
+</svg>`;
+const STOP_ICON = `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>`;
+
+// Store the empty state HTML once at load
+const EMPTY_STATE_HTML = document.getElementById('empty-state').outerHTML;
+
+// --- Auth helpers ---
+function getToken() { return localStorage.getItem('ragbot_token'); }
+function getUsername() { return localStorage.getItem('ragbot_username'); }
+
+function authHeaders() {
+  return {
+    'Authorization': 'Bearer ' + getToken(),
+    'Content-Type': 'application/json',
+  };
+}
+
+let authMode = 'login';
+
+function switchAuthTab(mode) {
+  authMode = mode;
+  document.getElementById('tab-login').classList.toggle('active', mode === 'login');
+  document.getElementById('tab-register').classList.toggle('active', mode === 'register');
+  document.getElementById('auth-submit').textContent = mode === 'login' ? 'Login' : 'Register';
+  document.getElementById('auth-error').textContent = '';
+}
+
+// Allow Enter key in auth form
+document.getElementById('auth-password').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') submitAuth();
+});
+
+async function submitAuth() {
+  const username = document.getElementById('auth-username').value.trim();
+  const password = document.getElementById('auth-password').value;
+  const errEl = document.getElementById('auth-error');
+  errEl.textContent = '';
+
+  if (!username || !password) { errEl.textContent = 'Please fill in both fields'; return; }
+
+  const btn = document.getElementById('auth-submit');
+  btn.disabled = true;
+
+  try {
+    const url = authMode === 'login' ? `${API}/auth/login` : `${API}/auth/register`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    const data = await res.json();
+    if (!res.ok) { errEl.textContent = data.detail || 'Error'; btn.disabled = false; return; }
+
+    localStorage.setItem('ragbot_token', data.token);
+    localStorage.setItem('ragbot_username', data.username);
+    enterApp();
+  } catch {
+    errEl.textContent = 'Could not reach server';
+  }
+  btn.disabled = false;
+}
+
+function logout() {
+  localStorage.removeItem('ragbot_token');
+  localStorage.removeItem('ragbot_username');
+  activeConversationId = null;
+  document.getElementById('auth-overlay').classList.remove('hidden');
+  document.getElementById('auth-username').value = '';
+  document.getElementById('auth-password').value = '';
+}
+
+async function enterApp() {
+  document.getElementById('auth-overlay').classList.add('hidden');
+  document.getElementById('user-info').textContent = getUsername();
+  await loadUserSettings();
+  await checkStatus();
+  await loadConversationList();
+  // Load display name
+  try {
+    const r = await fetch(`${API}/profile`, { headers: authHeaders() });
+    const d = await r.json();
+    if (d.display_name) document.getElementById('user-info').textContent = d.display_name;
+  } catch {}
+}
+
+// --- Boot: check if already logged in ---
+async function boot() {
+  if (getToken()) {
+    try {
+      const r = await fetch(`${API}/conversations`, { headers: authHeaders() });
+      if (r.ok) { enterApp(); return; }
+    } catch {}
+    // Token invalid
+    localStorage.removeItem('ragbot_token');
+  }
+  document.getElementById('auth-overlay').classList.remove('hidden');
+}
+boot();
+
+// --- Status check ---
+async function checkStatus() {
+  try {
+    const r = await fetch(`${API}/status`);
+    const d = await r.json();
+    document.getElementById('chunk-count').textContent = d.indexed_chunks.toLocaleString();
+    document.getElementById('model-name').textContent = d.model;
+    document.getElementById('correction-count').textContent = d.corrections;
+    selectedModel = d.model;
+    document.getElementById('status-dot').innerHTML = '<span class="dot online"></span>online';
+    await loadModels(d.model);
+    // Load active data sources into status card
+    await loadStatusSources();
+  } catch {
+    document.getElementById('status-dot').innerHTML = '<span class="dot"></span>offline';
+  }
+}
+
+async function loadStatusSources() {
+  const container = document.getElementById('active-sources-list');
+  const token = localStorage.getItem('ragbot_token');
+  if (!token) { container.style.display = 'none'; return; }
+  try {
+    const r = await fetch(`${API}/settings/sources`, { headers: authHeaders() });
+    const d = await r.json();
+    const active = d.sources.filter(s => s.active);
+    if (!active.length) {
+      container.style.display = 'none';
+      return;
+    }
+    container.style.display = '';
+    container.innerHTML = `<div style="font-family:var(--mono);font-size:10px;letter-spacing:0.08em;color:var(--muted);text-transform:uppercase;margin-bottom:4px;">active sources</div>` +
+      active.map(s => `<div style="display:flex;justify-content:space-between;font-size:11px;padding:2px 0;">
+        <span style="color:var(--text);">${s.label || s.name}</span>
+        <span style="color:var(--muted);font-family:var(--mono);">${s.chunks.toLocaleString()}</span>
+      </div>`).join('');
+  } catch {
+    container.style.display = 'none';
+  }
+}
+
+async function loadModels(serverModel) {
+  try {
+    const r = await fetch(`${API}/models`);
+    const d = await r.json();
+    const select = document.getElementById('topbar-model');
+    select.innerHTML = '';
+    // Prefer: user's saved default > server's active model > first in list
+    const preferredModel = (userSettings.default_model && d.models.includes(userSettings.default_model))
+      ? userSettings.default_model : serverModel;
+    d.models.forEach(m => {
+      const opt = document.createElement('option');
+      opt.value = m;
+      opt.textContent = m;
+      if (m === preferredModel) opt.selected = true;
+      select.appendChild(opt);
+    });
+    selectedModel = select.value;
+    document.getElementById('model-name').textContent = selectedModel;
+  } catch {}
+}
+
+function switchModel(model) {
+  selectedModel = model;
+  document.getElementById('model-name').textContent = model;
+}
+
+// --- Conversation list ---
+async function loadConversationList() {
+  try {
+    const r = await fetch(`${API}/conversations`, { headers: authHeaders() });
+    const d = await r.json();
+    const list = document.getElementById('conv-list');
+    list.innerHTML = '';
+    d.conversations.forEach(c => {
+      const item = document.createElement('div');
+      item.className = 'conv-item' + (c.id === activeConversationId ? ' active' : '');
+      item.onclick = (e) => { if (!e.target.classList.contains('conv-delete')) loadConversation(c.id); };
+
+      const title = document.createElement('span');
+      title.className = 'conv-title';
+      title.textContent = c.title;
+
+      const time = document.createElement('span');
+      time.className = 'conv-time';
+      time.textContent = timeAgo(c.updated_at);
+
+      const del = document.createElement('button');
+      del.className = 'conv-delete';
+      del.textContent = '\u00d7';
+      del.title = 'Delete';
+      del.onclick = (e) => { e.stopPropagation(); deleteConversation(c.id); };
+
+      item.appendChild(title);
+      item.appendChild(time);
+      item.appendChild(del);
+      list.appendChild(item);
+    });
+  } catch {}
+}
+
+function timeAgo(dateStr) {
+  const d = new Date(dateStr + 'Z');
+  const s = Math.floor((Date.now() - d) / 1000);
+  if (s < 60) return 'now';
+  if (s < 3600) return Math.floor(s / 60) + 'm';
+  if (s < 86400) return Math.floor(s / 3600) + 'h';
+  return Math.floor(s / 86400) + 'd';
+}
+
+async function loadConversation(cid) {
+  try {
+    const r = await fetch(`${API}/conversations/${cid}`, { headers: authHeaders() });
+    const d = await r.json();
+    activeConversationId = cid;
+
+    const container = document.getElementById('messages');
+    container.innerHTML = '';
+
+    if (d.messages.length === 0) {
+      container.innerHTML = EMPTY_STATE_HTML;
+    } else {
+      d.messages.forEach(m => {
+        const role = m.role === 'assistant' ? 'bot' : 'user';
+        appendMessage(role, m.content);
+      });
+    }
+
+    // Update sidebar highlight
+    document.querySelectorAll('.conv-item').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('.conv-item').forEach(el => {
+      // Find matching item by checking data
+    });
+    await loadConversationList();
+  } catch {}
+}
+
+async function deleteConversation(cid) {
+  try {
+    await fetch(`${API}/conversations/${cid}`, { method: 'DELETE', headers: authHeaders() });
+    if (cid === activeConversationId) {
+      activeConversationId = null;
+      document.getElementById('messages').innerHTML = EMPTY_STATE_HTML;
+    }
+    await loadConversationList();
+  } catch {}
+}
+
+// --- Input handling ---
+document.getElementById('input').addEventListener('input', function() {
+  if (!thinking) document.getElementById('send-btn').disabled = !this.value.trim();
+});
+
+// Escape key to stop generation
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape' && thinking) {
+    stopGeneration();
+  }
+});
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 160) + 'px';
+}
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    handleSendBtn();
+  }
+}
+
+function handleSendBtn() {
+  if (thinking) {
+    stopGeneration();
+  } else {
+    sendMessage();
+  }
+}
+
+function stopGeneration() {
+  if (abortController) {
+    abortController.abort();
+    abortController = null;
+  }
+}
+
+function setSendBtnMode(mode) {
+  const btn = document.getElementById('send-btn');
+  if (mode === 'stop') {
+    btn.innerHTML = STOP_ICON;
+    btn.classList.add('stop');
+    btn.disabled = false;
+    btn.title = 'Stop generating (Esc)';
+  } else {
+    btn.innerHTML = SEND_ICON;
+    btn.classList.remove('stop');
+    btn.disabled = !document.getElementById('input').value.trim();
+    btn.title = '';
+  }
+}
+
+function sendSuggestion(el) {
+  document.getElementById('input').value = el.textContent;
+  document.getElementById('send-btn').disabled = false;
+  sendMessage();
+}
+
+// --- Chat (streaming) ---
+async function sendMessage() {
+  const input = document.getElementById('input');
+  const question = input.value.trim();
+  if (!question || thinking) return;
+
+  const emptyEl = document.getElementById('empty-state');
+  if (emptyEl) emptyEl.style.display = 'none';
+
+  lastQuestion = question;
+  appendMessage('user', question);
+
+  input.value = '';
+  input.style.height = 'auto';
+  thinking = true;
+  setSendBtnMode('stop');
+
+  abortController = new AbortController();
+  const thinkId = appendThinking();
+
+  // Prepare a live bot bubble for streaming tokens into
+  let streamBubble = null;
+  let streamRow = null;
+  let rawTokens = '';
+  let sources = [];
+  let webResults = [];
+  let webSearchUsed = false;
+  let wasAborted = false;
+
+  try {
+    const res = await fetch(`${API}/chat`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({
+        question,
+        conversation_id: activeConversationId,
+        model: selectedModel,
+        web_search: isWebSearchEnabled(),
+      }),
+      signal: abortController.signal,
+    });
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      removeThinking(thinkId);
+      appendMessage('bot', 'Error: ' + (errData.detail || 'Unknown error'));
+      thinking = false;
+      setSendBtnMode('send');
+      input.focus();
+      return;
+    }
+
+    // Read the SSE stream
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop(); // keep incomplete line in buffer
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        const payload = JSON.parse(line.slice(6));
+
+        if (payload.type === 'meta') {
+          sources = payload.sources || [];
+          webResults = payload.web_results || [];
+          webSearchUsed = payload.web_search_used || false;
+          if (!activeConversationId && payload.conversation_id) {
+            activeConversationId = payload.conversation_id;
+          }
+          // Remove thinking indicator & create the live bot bubble
+          removeThinking(thinkId);
+          const created = createStreamBubble(webSearchUsed);
+          streamRow = created.row;
+          streamBubble = created.bubble;
+        }
+
+        if (payload.type === 'token' && streamBubble) {
+          rawTokens += payload.content;
+          renderStreamBubble(streamBubble, rawTokens);
+        }
+
+        if (payload.type === 'error') {
+          removeThinking(thinkId);
+          appendMessage('bot', 'Error: ' + payload.detail);
+          thinking = false;
+          setSendBtnMode('send');
+          input.focus();
+          return;
+        }
+
+        if (payload.type === 'done') {
+          // Finalize: re-render with full markdown, add actions + sources + web results
+          if (streamBubble) {
+            finalizeStreamBubble(streamBubble, rawTokens, sources, webResults);
+          }
+          await loadConversationList();
+        }
+      }
+    }
+  } catch (e) {
+    removeThinking(thinkId);
+    wasAborted = e.name === 'AbortError';
+    if (wasAborted) {
+      if (streamBubble && rawTokens) {
+        // Keep partial response, add a note
+        rawTokens += '\n\n*...generation stopped*';
+        finalizeStreamBubble(streamBubble, rawTokens, sources, webResults);
+      } else {
+        if (streamRow) streamRow.remove();
+        appendMessage('bot', '*Generation stopped by user.*');
+      }
+    } else {
+      appendMessage('bot', 'Sorry, I could not reach the backend. Is the server running?');
+    }
+  }
+
+  abortController = null;
+  thinking = false;
+  setSendBtnMode('send');
+  input.focus();
+}
+
+function createStreamBubble(webSearchUsed = false) {
+  const container = document.getElementById('messages');
+  const row = document.createElement('div');
+  row.className = 'message-row bot';
+
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  let prefix = '';
+  if (webSearchUsed) {
+    prefix = '<span class="web-badge">&#x1F310; web search used</span><br>';
+  }
+  bubble.innerHTML = prefix + '<div class="thinking"><span></span><span></span><span></span></div>';
+
+  row.appendChild(bubble);
+  container.appendChild(row);
+  container.scrollTop = container.scrollHeight;
+  return { row, bubble };
+}
+
+function renderStreamBubble(bubble, raw) {
+  // Remove thinking dots on first token
+  const dots = bubble.querySelector('.thinking');
+  if (dots) dots.remove();
+  // Preserve web badge if present
+  const badge = bubble.querySelector('.web-badge');
+  const prefix = badge ? badge.outerHTML + '<br>' : '';
+  const formatted = formatContent(raw);
+  bubble.innerHTML = prefix + formatted + '<span class="stream-cursor"></span>';
+  const container = document.getElementById('messages');
+  container.scrollTop = container.scrollHeight;
+}
+
+function finalizeStreamBubble(bubble, raw, sources, webResults = []) {
+  bubble.innerHTML = formatContent(raw);
+
+  // Add correction button
+  if (raw) {
+    const actions = document.createElement('div');
+    actions.className = 'msg-actions';
+    const correctBtn = document.createElement('button');
+    correctBtn.className = 'correct-btn';
+    correctBtn.textContent = 'Correct this';
+    const q = lastQuestion;
+    const ans = raw;
+    correctBtn.onclick = () => showFeedbackForm(bubble, actions, q, ans);
+    actions.appendChild(correctBtn);
+    bubble.appendChild(actions);
+  }
+
+  // Add sources
+  if (sources.length > 0) {
+    const srcDiv = document.createElement('div');
+    srcDiv.className = 'sources';
+    if (!shouldShowSources()) srcDiv.style.display = 'none';
+    srcDiv.innerHTML = '<span class="sources-label">Retrieved excerpts</span>';
+    sources.forEach(s => {
+      const item = document.createElement('div');
+      item.className = 'source-item';
+      item.title = s;
+      item.textContent = s.slice(0, 120) + (s.length > 120 ? '...' : '');
+      srcDiv.appendChild(item);
+    });
+    bubble.appendChild(srcDiv);
+  }
+
+  // Add web search results
+  if (webResults.length > 0) {
+    const webDiv = document.createElement('div');
+    webDiv.className = 'web-results';
+    if (!shouldShowSources()) webDiv.style.display = 'none';
+    webDiv.innerHTML = '<span class="web-results-label">Web sources</span>';
+    webResults.forEach(r => {
+      const item = document.createElement('div');
+      item.className = 'web-result-item';
+      item.innerHTML = `<a href="${r.url}" target="_blank" rel="noopener">${r.title}</a>`;
+      webDiv.appendChild(item);
+    });
+    bubble.appendChild(webDiv);
+  }
+}
+
+function appendMessage(role, content, sources = []) {
+  const container = document.getElementById('messages');
+  const row = document.createElement('div');
+  row.className = `message-row ${role}`;
+
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  bubble.innerHTML = formatContent(content);
+
+  if (role === 'bot' && content) {
+    const actions = document.createElement('div');
+    actions.className = 'msg-actions';
+    const correctBtn = document.createElement('button');
+    correctBtn.className = 'correct-btn';
+    correctBtn.textContent = 'Correct this';
+    const q = lastQuestion;
+    const ans = content;
+    correctBtn.onclick = () => showFeedbackForm(bubble, actions, q, ans);
+    actions.appendChild(correctBtn);
+    bubble.appendChild(actions);
+  }
+
+  if (sources.length > 0) {
+    const srcDiv = document.createElement('div');
+    srcDiv.className = 'sources';
+    if (!shouldShowSources()) srcDiv.style.display = 'none';
+    srcDiv.innerHTML = '<span class="sources-label">Retrieved excerpts</span>';
+    sources.forEach(s => {
+      const item = document.createElement('div');
+      item.className = 'source-item';
+      item.title = s;
+      item.textContent = s.slice(0, 120) + (s.length > 120 ? '...' : '');
+      srcDiv.appendChild(item);
+    });
+    bubble.appendChild(srcDiv);
+  }
+
+  row.appendChild(bubble);
+  container.appendChild(row);
+  container.scrollTop = container.scrollHeight;
+}
+
+function formatContent(text) {
+  // Strip completed think blocks
+  text = text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+  // Strip incomplete think block (still streaming)
+  text = text.replace(/<think>[\s\S]*$/g, '').trim();
+  marked.setOptions({ breaks: true, gfm: true });
+  return marked.parse(text);
+}
+
+// --- Theme ---
+function toggleTheme() {
+  const current = document.documentElement.getAttribute('data-theme') || 'dark';
+  const next = current === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  localStorage.setItem('ragbot_theme', next);
+  updateThemeIcon(next);
+}
+
+function updateThemeIcon(theme) {
+  document.getElementById('theme-icon-sun').style.display = theme === 'light' ? 'block' : 'none';
+  document.getElementById('theme-icon-moon').style.display = theme === 'dark' ? 'block' : 'none';
+}
+
+// Restore saved theme on load
+(function() {
+  const saved = localStorage.getItem('ragbot_theme') || 'dark';
+  document.documentElement.setAttribute('data-theme', saved);
+  updateThemeIcon(saved);
+})();
+
+// --- Settings state (loaded from backend) ---
+let userSettings = { default_model: '', show_excerpts: false, web_search: false };
+
+function toggleSources() {
+  document.querySelectorAll('.sources').forEach(el => {
+    el.style.display = userSettings.show_excerpts ? '' : 'none';
+  });
+  document.querySelectorAll('.web-results').forEach(el => {
+    el.style.display = userSettings.show_excerpts ? '' : 'none';
+  });
+}
+
+function shouldShowSources() {
+  return userSettings.show_excerpts;
+}
+
+function isWebSearchEnabled() {
+  return userSettings.web_search;
+}
+
+// --- Profile ---
+async function openProfile() {
+  document.getElementById('profile-overlay').classList.remove('hidden');
+  document.getElementById('profile-msg').textContent = '';
+  document.getElementById('pw-msg').textContent = '';
+  document.getElementById('pw-current').value = '';
+  document.getElementById('pw-new').value = '';
+  document.getElementById('pw-confirm').value = '';
+  try {
+    const r = await fetch(`${API}/profile`, { headers: authHeaders() });
+    const d = await r.json();
+    document.getElementById('profile-display-name').value = d.display_name || '';
+    document.getElementById('profile-username').value = d.username || '';
+  } catch {}
+}
+
+function closeProfile() {
+  document.getElementById('profile-overlay').classList.add('hidden');
+}
+
+async function saveProfile() {
+  const msgEl = document.getElementById('profile-msg');
+  const btn = document.getElementById('profile-save-btn');
+  msgEl.textContent = '';
+  btn.disabled = true;
+  try {
+    const res = await fetch(`${API}/profile`, {
+      method: 'PUT',
+      headers: authHeaders(),
+      body: JSON.stringify({
+        display_name: document.getElementById('profile-display-name').value.trim(),
+        username: document.getElementById('profile-username').value.trim(),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      msgEl.className = 'form-msg error';
+      msgEl.textContent = data.detail || 'Error';
+    } else {
+      msgEl.className = 'form-msg success';
+      msgEl.textContent = 'Profile updated';
+      localStorage.setItem('ragbot_username', data.username);
+      if (data.token) localStorage.setItem('ragbot_token', data.token);
+      document.getElementById('user-info').textContent = data.display_name || data.username;
+    }
+  } catch {
+    msgEl.className = 'form-msg error';
+    msgEl.textContent = 'Could not reach server';
+  }
+  btn.disabled = false;
+}
+
+async function changePassword() {
+  const msgEl = document.getElementById('pw-msg');
+  const btn = document.getElementById('pw-change-btn');
+  msgEl.textContent = '';
+
+  const current = document.getElementById('pw-current').value;
+  const newPw = document.getElementById('pw-new').value;
+  const confirm = document.getElementById('pw-confirm').value;
+
+  if (!current || !newPw) { msgEl.className = 'form-msg error'; msgEl.textContent = 'Fill in all fields'; return; }
+  if (newPw !== confirm) { msgEl.className = 'form-msg error'; msgEl.textContent = 'New passwords do not match'; return; }
+
+  btn.disabled = true;
+  try {
+    const res = await fetch(`${API}/profile/password`, {
+      method: 'PUT',
+      headers: authHeaders(),
+      body: JSON.stringify({ current_password: current, new_password: newPw }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      msgEl.className = 'form-msg error';
+      msgEl.textContent = data.detail || 'Error';
+    } else {
+      msgEl.className = 'form-msg success';
+      msgEl.textContent = 'Password changed successfully';
+      document.getElementById('pw-current').value = '';
+      document.getElementById('pw-new').value = '';
+      document.getElementById('pw-confirm').value = '';
+    }
+  } catch {
+    msgEl.className = 'form-msg error';
+    msgEl.textContent = 'Could not reach server';
+  }
+  btn.disabled = false;
+}
+
+// --- Settings ---
+async function openSettings() {
+  document.getElementById('settings-page').classList.remove('hidden');
+  document.getElementById('settings-msg').textContent = '';
+
+  // Reset to General tab
+  switchSettingsTab('general', document.querySelector('.settings-tab'));
+
+  // Load current settings from backend
+  try {
+    const r = await fetch(`${API}/settings`, { headers: authHeaders() });
+    const d = await r.json();
+    document.getElementById('settings-show-excerpts').checked = d.show_excerpts;
+    document.getElementById('settings-web-search').checked = d.web_search;
+
+    // Populate model dropdown
+    const select = document.getElementById('settings-default-model');
+    select.innerHTML = '<option value="">Use server default</option>';
+    try {
+      const mr = await fetch(`${API}/models`);
+      const md = await mr.json();
+      md.models.forEach(m => {
+        const opt = document.createElement('option');
+        opt.value = m;
+        opt.textContent = m;
+        if (m === d.default_model) opt.selected = true;
+        select.appendChild(opt);
+      });
+    } catch {}
+  } catch {}
+
+  // Load user's data sources
+  await loadSourceToggles();
+
+  // Check if admin, show/hide admin tab
+  try {
+    const ar = await fetch(`${API}/admin/check`, { headers: authHeaders() });
+    const ad = await ar.json();
+    const adminTab = document.getElementById('admin-tab');
+    if (ad.is_admin) {
+      adminTab.style.display = '';
+      await loadAdminSources();
+      await loadAdminUsers();
+    } else {
+      adminTab.style.display = 'none';
+    }
+  } catch {}
+}
+
+function closeSettings() {
+  document.getElementById('settings-page').classList.add('hidden');
+}
+
+function switchSettingsTab(tabId, btn) {
+  // Update tab buttons
+  document.querySelectorAll('.settings-tab').forEach(t => t.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+
+  // Show/hide panels
+  document.querySelectorAll('.settings-panel').forEach(p => p.classList.add('hidden'));
+  const panel = document.getElementById('panel-' + tabId);
+  if (panel) panel.classList.remove('hidden');
+}
+
+async function saveSettings() {
+  const msgEl = document.getElementById('settings-msg');
+  msgEl.textContent = '';
+  const payload = {
+    default_model: document.getElementById('settings-default-model').value,
+    show_excerpts: document.getElementById('settings-show-excerpts').checked,
+    web_search: document.getElementById('settings-web-search').checked,
+  };
+  try {
+    const res = await fetch(`${API}/settings`, {
+      method: 'PUT',
+      headers: authHeaders(),
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      msgEl.className = 'form-msg error';
+      msgEl.textContent = data.detail || 'Error';
+    } else {
+      msgEl.className = 'form-msg success';
+      msgEl.textContent = 'Settings saved';
+      userSettings = data;
+      // Apply settings immediately
+      if (data.default_model) {
+        selectedModel = data.default_model;
+        document.getElementById('topbar-model').value = data.default_model;
+        document.getElementById('model-name').textContent = data.default_model;
+      }
+      toggleSources();
+      // Also save active data sources
+      await saveActiveSources();
+    }
+  } catch {
+    msgEl.className = 'form-msg error';
+    msgEl.textContent = 'Could not reach server';
+  }
+}
+
+async function loadUserSettings() {
+  try {
+    const r = await fetch(`${API}/settings`, { headers: authHeaders() });
+    userSettings = await r.json();
+    // Apply settings
+    if (userSettings.default_model) {
+      selectedModel = userSettings.default_model;
+    }
+    toggleSources();
+  } catch {}
+}
+
+// --- Data Sources ---
+async function loadSourceToggles() {
+  const container = document.getElementById('source-toggles-container');
+  try {
+    const r = await fetch(`${API}/settings/sources`, { headers: authHeaders() });
+    const d = await r.json();
+    if (!d.sources.length) {
+      container.innerHTML = '<span style="font-size:12px;color:var(--muted);">No sources assigned</span>';
+      return;
+    }
+    container.innerHTML = '';
+    d.sources.forEach(s => {
+      const row = document.createElement('div');
+      row.className = 'settings-toggle-row';
+      row.innerHTML = `
+        <div>
+          <div class="settings-toggle-label">${s.label || s.name}</div>
+          <div class="settings-toggle-desc">${s.chunks.toLocaleString()} chunks${s.description ? ' — ' + s.description : ''}</div>
+        </div>
+        <label class="toggle">
+          <input type="checkbox" class="source-toggle-cb" data-source="${s.name}" ${s.active ? 'checked' : ''}>
+          <span class="toggle-track"></span>
+        </label>
+      `;
+      container.appendChild(row);
+    });
+  } catch {
+    container.innerHTML = '<span style="font-size:12px;color:var(--muted);">Error loading sources</span>';
+  }
+}
+
+async function saveActiveSources() {
+  const checkboxes = document.querySelectorAll('.source-toggle-cb');
+  const active = [];
+  checkboxes.forEach(cb => { if (cb.checked) active.push(cb.dataset.source); });
+  try {
+    await fetch(`${API}/settings/sources`, {
+      method: 'PUT',
+      headers: authHeaders(),
+      body: JSON.stringify({ active_sources: active }),
+    });
+  } catch {}
+}
+
+// --- Admin Functions ---
+async function loadAdminSources() {
+  const container = document.getElementById('admin-sources-list');
+  const indexSelect = document.getElementById('index-source-select');
+  try {
+    const r = await fetch(`${API}/admin/sources`, { headers: authHeaders() });
+    const d = await r.json();
+    container.innerHTML = '';
+    indexSelect.innerHTML = '';
+    d.sources.forEach(s => {
+      // Source list item
+      const item = document.createElement('div');
+      item.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:6px 8px;background:var(--bg);border:1px solid var(--border);border-radius:6px;font-size:12px;';
+      item.innerHTML = `
+        <div>
+          <strong style="color:var(--text);">${s.label || s.name}</strong>
+          <span style="color:var(--muted);font-family:var(--mono);font-size:10px;margin-left:6px;">${s.name}</span>
+          <span style="color:var(--muted);font-size:11px;"> — ${s.chunks} chunks — ${s.docs_folder}</span>
+        </div>
+        <button onclick="adminDeleteSource('${s.name}')" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;" title="Delete source">&times;</button>
+      `;
+      container.appendChild(item);
+      // Index dropdown option
+      const opt = document.createElement('option');
+      opt.value = s.name;
+      opt.textContent = `${s.label || s.name} (${s.chunks} chunks)`;
+      indexSelect.appendChild(opt);
+    });
+  } catch {}
+}
+
+async function adminCreateSource() {
+  const name = document.getElementById('new-source-name').value.trim();
+  const label = document.getElementById('new-source-label').value.trim();
+  const folder = document.getElementById('new-source-folder').value.trim();
+  const msgEl = document.getElementById('admin-source-msg');
+  if (!name) { msgEl.className = 'form-msg error'; msgEl.textContent = 'Name is required'; return; }
+  try {
+    const res = await fetch(`${API}/admin/sources`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ name, label, docs_folder: folder }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      msgEl.className = 'form-msg error';
+      msgEl.textContent = data.detail || 'Error';
+    } else {
+      msgEl.className = 'form-msg success';
+      msgEl.textContent = `Source '${name}' created`;
+      document.getElementById('new-source-name').value = '';
+      document.getElementById('new-source-label').value = '';
+      document.getElementById('new-source-folder').value = '';
+      await loadAdminSources();
+      await loadAdminUsers();
+    }
+  } catch { msgEl.className = 'form-msg error'; msgEl.textContent = 'Could not reach server'; }
+}
+
+async function adminDeleteSource(name) {
+  if (!confirm(`Delete source '${name}'? This removes all indexed data.`)) return;
+  try {
+    await fetch(`${API}/admin/sources/${name}`, { method: 'DELETE', headers: authHeaders() });
+    await loadAdminSources();
+    await loadSourceToggles();
+    await loadAdminUsers();
+  } catch {}
+}
+
+async function loadAdminUsers() {
+  const container = document.getElementById('admin-users-list');
+  try {
+    const [ur, sr] = await Promise.all([
+      fetch(`${API}/admin/users`, { headers: authHeaders() }),
+      fetch(`${API}/admin/sources`, { headers: authHeaders() }),
+    ]);
+    const ud = await ur.json();
+    const sd = await sr.json();
+    const allSources = sd.sources.map(s => s.name);
+
+    container.innerHTML = '';
+    ud.users.forEach(u => {
+      const div = document.createElement('div');
+      div.style.cssText = 'background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px 12px;';
+      let sourceCbs = allSources.map(s => {
+        const checked = u.permitted_sources.includes(s) ? 'checked' : '';
+        return `<label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--text);margin-right:10px;cursor:pointer;">
+          <input type="checkbox" class="user-perm-cb" data-uid="${u.id}" data-source="${s}" ${checked}> ${s}
+        </label>`;
+      }).join('');
+      div.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <span style="font-size:13px;color:var(--text);font-weight:500;">${u.display_name || u.username}
+            <span style="font-family:var(--mono);font-size:10px;color:var(--muted);">${u.is_admin ? '(admin)' : ''}</span>
+          </span>
+          <button class="btn-secondary" style="font-size:10px;padding:3px 8px;" onclick="saveUserPerms(${u.id})">Save</button>
+        </div>
+        <div>${sourceCbs || '<span style="font-size:11px;color:var(--muted);">No sources available</span>'}</div>
+      `;
+      container.appendChild(div);
+    });
+  } catch {}
+}
+
+async function saveUserPerms(userId) {
+  const cbs = document.querySelectorAll(`.user-perm-cb[data-uid="${userId}"]`);
+  const permitted = [];
+  cbs.forEach(cb => { if (cb.checked) permitted.push(cb.dataset.source); });
+  try {
+    await fetch(`${API}/admin/users/${userId}/sources`, {
+      method: 'PUT',
+      headers: authHeaders(),
+      body: JSON.stringify({ permitted_sources: permitted }),
+    });
+  } catch {}
+}
+
+// --- Indexing ---
+let indexPollTimer = null;
+
+async function startIndexing() {
+  const btn = document.getElementById('index-start-btn');
+  const msgEl = document.getElementById('index-msg');
+  const progressEl = document.getElementById('index-progress');
+  const progressText = document.getElementById('index-progress-text');
+
+  btn.disabled = true;
+  msgEl.textContent = '';
+  msgEl.className = 'form-msg';
+
+  try {
+    const sourceName = document.getElementById('index-source-select').value;
+    const res = await fetch(`${API}/index/start`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ source_name: sourceName }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      msgEl.className = 'form-msg error';
+      msgEl.textContent = data.detail || 'Error';
+      btn.disabled = false;
+      return;
+    }
+    // Show progress
+    progressEl.style.display = 'block';
+    progressText.textContent = 'Starting...';
+    pollIndexStatus();
+  } catch {
+    msgEl.className = 'form-msg error';
+    msgEl.textContent = 'Could not reach server';
+    btn.disabled = false;
+  }
+}
+
+async function pollIndexStatus() {
+  const btn = document.getElementById('index-start-btn');
+  const msgEl = document.getElementById('index-msg');
+  const progressEl = document.getElementById('index-progress');
+  const progressText = document.getElementById('index-progress-text');
+
+  try {
+    const res = await fetch(`${API}/index/status`, { headers: authHeaders() });
+    const data = await res.json();
+
+    if (data.running) {
+      progressText.textContent = data.progress || 'Working...';
+      indexPollTimer = setTimeout(pollIndexStatus, 1000);
+    } else {
+      // Done
+      progressEl.style.display = 'none';
+      btn.disabled = false;
+      if (data.progress === 'Error') {
+        msgEl.className = 'form-msg error';
+        msgEl.textContent = data.last_result;
+      } else {
+        msgEl.className = 'form-msg success';
+        msgEl.textContent = data.last_result;
+        // Refresh chunk count in status card
+        await checkStatus();
+      }
+    }
+  } catch {
+    progressEl.style.display = 'none';
+    btn.disabled = false;
+    msgEl.className = 'form-msg error';
+    msgEl.textContent = 'Lost connection during indexing';
+  }
+}
+
+function showFeedbackForm(bubble, actionsDiv, question, wrongAnswer) {
+  actionsDiv.style.display = 'none';
+  const form = document.createElement('div');
+  form.className = 'feedback-form';
+  form.innerHTML = `
+    <label>What's the correct answer?</label>
+    <textarea placeholder="Type the correct information here..."></textarea>
+    <div class="feedback-btns">
+      <button class="fb-cancel" type="button">Cancel</button>
+      <button class="fb-submit" type="button">Submit correction</button>
+    </div>
+  `;
+  bubble.appendChild(form);
+
+  const ta = form.querySelector('textarea');
+  ta.focus();
+
+  form.querySelector('.fb-cancel').onclick = () => {
+    form.remove();
+    actionsDiv.style.display = '';
+  };
+
+  form.querySelector('.fb-submit').onclick = async () => {
+    const correction = ta.value.trim();
+    if (!correction) return;
+    const submitBtn = form.querySelector('.fb-submit');
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Saving...';
+    try {
+      const res = await fetch(`${API}/feedback`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ question, wrong_answer: wrongAnswer, correction }),
+      });
+      const data = await res.json();
+      form.remove();
+      const success = document.createElement('span');
+      success.className = 'fb-success';
+      success.textContent = 'Correction saved -- will be used in future answers';
+      actionsDiv.innerHTML = '';
+      actionsDiv.style.display = '';
+      actionsDiv.appendChild(success);
+      document.getElementById('correction-count').textContent = data.total_corrections;
+    } catch {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Retry';
+    }
+  };
+
+  const container = document.getElementById('messages');
+  container.scrollTop = container.scrollHeight;
+}
+
+function appendThinking() {
+  const id = 'think-' + Date.now();
+  const container = document.getElementById('messages');
+  const row = document.createElement('div');
+  row.className = 'message-row bot';
+  row.id = id;
+
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  bubble.innerHTML = '<div class="thinking"><span></span><span></span><span></span></div>';
+
+  row.appendChild(bubble);
+  container.appendChild(row);
+  container.scrollTop = container.scrollHeight;
+  return id;
+}
+
+function removeThinking(id) {
+  document.getElementById(id)?.remove();
+}
+
+function newChat() {
+  activeConversationId = null;
+  document.getElementById('messages').innerHTML = EMPTY_STATE_HTML;
+  document.querySelectorAll('.conv-item').forEach(el => el.classList.remove('active'));
+}
+</script>
+</body>
+</html>
